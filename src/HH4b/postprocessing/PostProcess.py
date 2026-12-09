@@ -2683,6 +2683,10 @@ def _run_fom_scans(args, events_combined: dict, mass_window, plot_dir: Path, bg_
     # O(N_events+N_grid) and skipping pinned bins).  It mutates args.txbb_wps/bdt_wps/
     # vbf_* in place exactly like the serial path, so the rest of postprocess is
     # unchanged.  VALIDATE with fom_fast.validate_against_serial before trusting.
+    if (args.fom_bin1_bdt_min != 0.9 or args.fom_vbf_bdt_min != 0.9) and not args.fom_fast:
+        raise NotImplementedError(
+            "--fom-bin1-bdt-min / --fom-vbf-bdt-min are implemented in --fom-fast only"
+        )
     if args.fom_fast:
         from HH4b.postprocessing import fom_fast  # noqa: PLC0415
 
@@ -2764,7 +2768,7 @@ def _run_fom_scans(args, events_combined: dict, mass_window, plot_dir: Path, bg_
             get_cuts(args, "bin2"),
             get_anti_cuts(args, "bin2"),
             np.arange(0.5, 0.9, 0.005),  # coarser than bin1/vbf: 80x80 vs 25600 pts
-            np.arange(0.5, 0.9, 0.005),
+            np.arange(0.5, args.fom_bin2_bdt_max, 0.005),
             mass_window,
             plot_dir,
             "fom_bin2",
@@ -2925,7 +2929,9 @@ def postprocess_run3(args):
     )
 
     # ── 5. FoM scans ─────────────────────────────────────────────────────────
-    _run_fom_scans(args, events_combined, mass_window, plot_dir, bg_keys)
+    # --fom-window: the scan's own m(H2) window (sidebands = [60, lo] and [hi, 220]); default = the tagger's FOM window
+    fom_window = np.array(args.fom_window) if args.fom_window is not None else mass_window
+    _run_fom_scans(args, events_combined, fom_window, plot_dir, bg_keys)
 
     # ── 6. Save outputs (args, cutflows) ─────────────────────────────────────
     templ_dir = Path("templates") / args.templates_tag
@@ -3146,6 +3152,13 @@ if __name__ == "__main__":
         "(default 0.5 = AN convention). Raise (e.g. 2.0) to keep the scan out of the "
         "ultra-tight <b> regime at high luminosity.",
     )
+    parser.add_argument(
+        "--fom-bin2-bdt-max",
+        type=float,
+        default=0.9,
+        help="Upper end (exclusive) of the Bin 2 BDT scan grid, step 0.005 from 0.5 (default 0.9). "
+        "Raise it when the Bin 2 optimum sits at the edge of the range.",
+    )
     run_utils.add_bool_arg(
         parser,
         "bdt-disc",
@@ -3323,6 +3336,30 @@ if __name__ == "__main__":
         default=False,
         help="Match the FOM b-estimate's anti (C/D) region TXbb to the datacard QCD CR band "
         "[fail_txbb_floor, txbb_wps[1]) instead of the default TXbb<0.3 low corner (BDT still low).",
+    )
+    parser.add_argument(
+        "--fom-window",
+        nargs=2,
+        type=float,
+        default=None,
+        metavar=("LO", "HI"),
+        help="m(H2) window of the FOM scan only (s and b counted in [LO, HI], b estimated from the sidebands "
+        "[60, LO] and [HI, 220]); default = the tagger's FOM window (glopart-v3: 110 155). 110 140 = the "
+        "fit's blinded window, so the scan uses the same sideband data as the fit.",
+    )
+    parser.add_argument(
+        "--fom-bin1-bdt-min",
+        type=float,
+        default=0.9,
+        help="--fom-fast only: lower edge of the Bin 1 BDT grid (default 0.9 = original). A BDT whose "
+        "signal scores sit lower (0.9 = about 30%% signal efficiency for the data-driven QCD BDTs) "
+        "needs a lower edge to reach a tight-TXbb, looser-BDT working point.",
+    )
+    parser.add_argument(
+        "--fom-vbf-bdt-min",
+        type=float,
+        default=0.9,
+        help="--fom-fast only: lower edge of the VBF BDT grid (default 0.9 = original).",
     )
     run_utils.add_bool_arg(
         parser,
