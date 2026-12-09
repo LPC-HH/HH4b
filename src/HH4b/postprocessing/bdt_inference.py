@@ -184,6 +184,8 @@ def process_sample(year: str, sample: str, args_dict: dict, cache_dir: str) -> b
             scale_and_smear=False,
             mass_str=getattr(args, "mass_branch", None) or mreg_strings[args.txbb],
             bdt_version=args.bdt_model,
+            # TODO(mc-sharing): the year the (shared 2024) MC is used for
+            mc_year=year,
         )[sample]
 
         n_events = len(events)
