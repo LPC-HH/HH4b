@@ -669,6 +669,16 @@ def glopartv3_jmsr_on(args) -> bool:
     return args.txbb == "glopart-v3" and getattr(args, "glopartv3_jmsr", False)
 
 
+def mreg_str(args) -> str:
+    """Regressed-mass branch of the fit mass and the BDT inputs (``--mass-branch``).
+
+    ``hh_vars.mreg_strings[args.txbb]`` unless --mass-branch overrides it (e.g. the GloParT-v3
+    generic mass bbFatJetParT3massGeneric in place of X2p). getattr: callers that build their own
+    args without the flag keep the default mass.
+    """
+    return getattr(args, "mass_branch", None) or mreg_strings[args.txbb]
+
+
 def fom_cache_tag(args, year: str) -> str:
     """Key of a year in the slim FOM cache (``fom_cache``).
 
@@ -721,11 +731,17 @@ def fom_cache_tag(args, year: str) -> str:
     Plus "__zz4b-<tag>" (before any "__jmsr...") for every year whose MC source year has a
     ZZto4B-1Jets directory in --zz4b-tag (``zz4b_suffix``): its zz frame holds ZZto4B in place of
     the inclusive ZZ -> bbbb events. The other years keep their keys.
+
+    Plus "__m-<mass>" (e.g. "__m-ParT3massGeneric", just before any "__jmsr...") when --mass-branch
+    replaces the tagger's default regressed mass (``mreg_str``): the cache stores the fit mass and
+    the BDT features built from it. Caches of the default mass keep their keys.
     """
     tail = FOM_CACHE_TRIG_SUFFIX + FOM_CACHE_TTSF_SUFFIX
     if glopartv3_jmsr_on(args):
-        vals = json.dumps(hh_vars.jmsr_values[mreg_strings[args.txbb]], sort_keys=True)
+        vals = json.dumps(hh_vars.jmsr_values[mreg_str(args)], sort_keys=True)
         tail = "__jmsr" + hashlib.sha1(vals.encode()).hexdigest()[:8] + tail
+    if mreg_str(args) != mreg_strings[args.txbb]:
+        tail = "__m-" + mreg_str(args).removeprefix("bbFatJet") + tail
     try:
         split = get_mc_split_config(year, split_shared_mc=getattr(args, "split_shared_mc", False))
         source_year = split.source_year
@@ -1071,7 +1087,7 @@ def load_process_run3_samples(
             load_systematics=args.templates and args.systematics,
             txbb_version=args.txbb,
             scale_and_smear=args.scale_smear,
-            mass_str=mreg_strings[args.txbb],
+            mass_str=mreg_str(args),
             bdt_version=args.bdt_model,
             ptqq_stitch=ptqq_stitch,
             # glopart-v3: JMS/JMR of the MC mass at load time (before the MC split, so a shared
@@ -1211,15 +1227,13 @@ def load_process_run3_samples(
             "H2DiscTXbb": discretize_var(
                 events_dict[txbb_strings[args.txbb]][1], bins=[0, 0.8, 0.9, 0.94, 0.97, 0.99, 1]
             ),
-            "H1PNetMass": events_dict[mreg_strings[args.txbb]][0],
-            "H2PNetMass": events_dict[mreg_strings[args.txbb]][1],
+            "H1PNetMass": events_dict[mreg_str(args)][0],
+            "H2PNetMass": events_dict[mreg_str(args)][1],
         }
         if args.templates and args.systematics and key in hh_vars.jmsr_keys:
             more_vars.update(
                 {
-                    f"H{jet + 1}PNetMass_{jshift}": events_dict[
-                        f"{mreg_strings[args.txbb]}_{jshift}"
-                    ][jet]
+                    f"H{jet + 1}PNetMass_{jshift}": events_dict[f"{mreg_str(args)}_{jshift}"][jet]
                     for jshift in hh_vars.jmsr_shifts
                     for jet in [0, 1]
                 }
@@ -3028,6 +3042,16 @@ if __name__ == "__main__":
         help="version of TXbb tagger/mass regression to use",
     )
     parser.add_argument(
+        "--mass-branch",
+        type=str,
+        default=None,
+        choices=sorted({*mreg_strings.values(), "bbFatJetParT3massGeneric"}),
+        help="regressed-mass branch of the fit mass (H1/H2PNetMass) and of the JMS/JMR, in place "
+        "of the --txbb default (hh_vars.mreg_strings; glopart-v3: bbFatJetParT3massX2p). Pair "
+        "bbFatJetParT3massGeneric with --bdt-config v13_glopartv3gen. Adds '__m-<mass>' to the "
+        "FOM-cache key.",
+    )
+    parser.add_argument(
         "--txbb-wps",
         type=float,
         nargs=2,
@@ -3388,9 +3412,19 @@ if __name__ == "__main__":
         raise ValueError(f"--zz4b-tag: {Path(args.data_dir) / args.zz4b_tag} not found")
     if args.scale_smear and glopartv3_jmsr_on(args):
         raise ValueError("--scale-smear re-derives the mass too: add --no-glopartv3-jmsr")
+    cfg_mass = getattr(
+        importlib.import_module(f".{args.bdt_config}", package="HH4b.boosted.bdt_trainings_run3"),
+        "MASS_STR",
+        None,
+    )
+    if cfg_mass is not None and cfg_mass != mreg_str(args):
+        raise ValueError(
+            f"--bdt-config {args.bdt_config} builds its features from {cfg_mass}, but the loaded "
+            f"mass is {mreg_str(args)}: pass the matching --mass-branch / --bdt-config"
+        )
     if glopartv3_jmsr_on(args):
         logger.info(
-            f"glopart-v3 JMS/JMR on for the MC {mreg_strings[args.txbb]} "
+            f"glopart-v3 JMS/JMR on for the MC {mreg_str(args)} "
             "(--no-glopartv3-jmsr to turn off)"
         )
 

@@ -182,7 +182,7 @@ def process_sample(year: str, sample: str, args_dict: dict, cache_dir: str) -> b
             load_systematics=args.load_systematics or args.include_systematics,
             txbb_version=args.txbb,
             scale_and_smear=False,
-            mass_str=mreg_strings[args.txbb],
+            mass_str=getattr(args, "mass_branch", None) or mreg_strings[args.txbb],
             bdt_version=args.bdt_model,
         )[sample]
 
@@ -342,6 +342,12 @@ def main():
         help="Name of the BDT model directory",
     )
     parser.add_argument("--bdt-config", default="v13_glopartv3", help="BDT config module name")
+    parser.add_argument(
+        "--mass-branch",
+        default=None,
+        help="regressed-mass branch in place of the --txbb default (hh_vars.mreg_strings), e.g. "
+        "bbFatJetParT3massGeneric with --bdt-config v13_glopartv3gen",
+    )
 
     # Data configuration
     parser.add_argument(

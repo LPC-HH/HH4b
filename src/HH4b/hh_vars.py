@@ -547,6 +547,7 @@ jmsr_vars = [
     "bbFatJetPNetMassLegacy",
     "bbFatJetParTmassVis",  # glopart-v2 regressed mass
     "bbFatJetParT3massX2p",  # glopart-v3 regressed mass (v15 skimmer)
+    "bbFatJetParT3massGeneric",  # glopart-v3 generic regressed mass (--mass-branch)
     "bdt_score",
     "bdt_score_vbf",
     "HHmass",
@@ -627,6 +628,12 @@ jmsr_values["bbFatJetParT3massX2p"] = {
         for year in ["2022", "2022EE", "2023", "2023BPix", "2024", "2025"]
     },
 }
+# GloParT-v3 generic regressed mass (PostProcess --mass-branch bbFatJetParT3massGeneric): the same
+# placeholders as X2p.
+jmsr_values["bbFatJetParT3massGeneric"] = {
+    corr: {year: dict(vals) for year, vals in by_year.items()}
+    for corr, by_year in jmsr_values["bbFatJetParT3massX2p"].items()
+}
 jmsr_keys = sig_keys + ["vhtobb", "zz", "nozzdiboson"]
 jmsr_res = {}
 jmsr_res["bbFatJetPNetMassLegacy"] = dict.fromkeys(sig_keys, 14.4)
@@ -648,6 +655,13 @@ jmsr_res["bbFatJetParTmassVis"]["nozzdiboson"] = 10.7 * 80.0 / 125.0
 jmsr_res["bbFatJetParT3massX2p"] = dict.fromkeys(sig_keys + ["novhhtobb", "tthtobb"], 11.4)
 jmsr_res["bbFatJetParT3massX2p"].update(
     dict.fromkeys(["vhtobb", "zz", "nozzdiboson", "vjets", "ttbar"], 11.4 * 80.0 / 125.0)
+)
+# GloParT-v3 generic mass: the same fit on the uncorrected bbFatJetParT3massGeneric of the re-skim
+# 20261110 (2026-11-27): 10.2-10.9 GeV in ggF and VBF SM, 2022-2024, mean 10.6 (X2p on the same
+# jets: mean 11.0); 10.0-10.2 in VBF kappa_2V = 0; the peak is about 1.9 GeV below the X2p one.
+jmsr_res["bbFatJetParT3massGeneric"] = dict.fromkeys(sig_keys + ["novhhtobb", "tthtobb"], 10.6)
+jmsr_res["bbFatJetParT3massGeneric"].update(
+    dict.fromkeys(["vhtobb", "zz", "nozzdiboson", "vjets", "ttbar"], 10.6 * 80.0 / 125.0)
 )
 
 ttbarsfs_decorr_txbb_bins = {}
@@ -717,6 +731,7 @@ mreg_strings = {
     "pnet-legacy": "bbFatJetPNetMassLegacy",
     "pnet-v12": "bbFatJetPNetMass",
     "glopart-v2": "bbFatJetParTmassVis",
-    # ParT v3 ntuples: use X2p ParT3 mass
+    # ParT v3 ntuples: use X2p ParT3 mass (PostProcess --mass-branch bbFatJetParT3massGeneric for
+    # the generic one)
     "glopart-v3": "bbFatJetParT3massX2p",
 }
