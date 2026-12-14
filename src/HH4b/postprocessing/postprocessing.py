@@ -49,30 +49,36 @@ class Region:
 
 HLTs = {
     "2022": [
+        "AK8PFJet380_SoftDropMass30",
         "AK8PFJet250_SoftDropMass40_PFAK8ParticleNetBB0p35",
         "AK8PFJet425_SoftDropMass40",
     ],
     "2022EE": [
+        "AK8PFJet380_SoftDropMass30",
         "AK8PFJet250_SoftDropMass40_PFAK8ParticleNetBB0p35",
         "AK8PFJet425_SoftDropMass40",
     ],
     "2023": [
+        "AK8PFJet380_SoftDropMass30",
         "AK8PFJet250_SoftDropMass40_PFAK8ParticleNetBB0p35",
         "AK8PFJet230_SoftDropMass40_PNetBB0p06",
         "AK8PFJet400_SoftDropMass40",
         "AK8PFJet425_SoftDropMass40",
     ],
     "2023BPix": [
+        "AK8PFJet380_SoftDropMass30",
         "AK8PFJet230_SoftDropMass40_PNetBB0p06",
         "AK8PFJet400_SoftDropMass40",
         "AK8PFJet425_SoftDropMass40",
     ],
     "2024": [
+        "AK8PFJet380_SoftDropMass30",
         "AK8PFJet230_SoftDropMass40_PNetBB0p06",
         "AK8PFJet400_SoftDropMass30",
         "AK8PFJet425_SoftDropMass30",
     ],
     "2025": [
+        "AK8PFJet380_SoftDropMass30",
         "AK8PFJet230_SoftDropMass40_PNetBB0p06",
         "AK8PFJet400_SoftDropMass30",
         "AK8PFJet425_SoftDropMass30",
@@ -137,7 +143,6 @@ columns_to_load = {
         ("bbFatJetParT3PQCD", 2),
         ("bbFatJetParT3PXbb", 2),
         ("bbFatJetParT3massGeneric", 2),
-        ("bbFatJetParT3massX2p", 2),
         ("bbFatJetrawFactor", 2),
     ],
 }
@@ -174,8 +179,8 @@ filters_to_apply = {
         [
             ("('bbFatJetPt', '0')", ">=", 250),
             ("('bbFatJetPt', '1')", ">=", 250),
-            # ("('bbFatJetParT3massX2p', '0')", ">=", 60),
-            # ("('bbFatJetParT3massX2p', '1')", ">=", 60),
+            # ("('bbFatJetParT3massGeneric', '0')", ">=", 60),
+            # ("('bbFatJetParT3massGeneric', '1')", ">=", 60),
         ],
     ],
 }
@@ -529,7 +534,7 @@ def load_run3_samples(
     load_columns_systematics = list(load_columns_syst)
     # `load_columns_syst` hardcodes the glopart-v2 visible-mass name for the JMSR-shifted
     # mass columns (bbFatJetParTmassVis_{JMS,JMR}_{up,down}, _raw).  Other taggers name the
-    # shifted mass after their regressed-mass string (glopart-v3 -> bbFatJetParT3massX2p), so
+    # shifted mass after their regressed-mass string (glopart-v3 -> bbFatJetParT3massGeneric), so
     # swap in the correct name -- otherwise a --templates load errors on the missing v2 column.
     if mass_str != "bbFatJetParTmassVis":
         load_columns_systematics = [
@@ -808,8 +813,8 @@ def jmsr_correct_mass(
 ) -> None:
     """Apply JMS/JMR to the regressed mass ``mass_str`` of one MC frame (sample ``key``), in place.
 
-    Used for a mass the skimmer leaves uncorrected (GloParT-v3 ``bbFatJetParT3massX2p`` in the v15
-    skims: the skimmer applies JMS/JMR only to ``ParTmassVis``). JMR is a resolution scaling
+    Used for a mass the skimmer leaves uncorrected (GloParT-v3 ``bbFatJetParT3massGeneric`` in the
+    v15 skims: the skimmer applies JMS/JMR only to ``ParTmassVis``). JMR is a resolution scaling
     (sigma_new = JMR * sigma_MC), applied with the morphing formula of ``scale_smear_mass``: one
     standard-normal draw s per jet from ``np.random.default_rng(seed)`` over the frame as loaded,
     and, starting from the uncorrected mass m (the skim's ``<mass>_raw``),

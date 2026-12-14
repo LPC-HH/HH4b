@@ -731,7 +731,5 @@ mreg_strings = {
     "pnet-legacy": "bbFatJetPNetMassLegacy",
     "pnet-v12": "bbFatJetPNetMass",
     "glopart-v2": "bbFatJetParTmassVis",
-    # ParT v3 ntuples: use X2p ParT3 mass (PostProcess --mass-branch bbFatJetParT3massGeneric for
-    # the generic one)
-    "glopart-v3": "bbFatJetParT3massX2p",
+    "glopart-v3": "bbFatJetParT3massGeneric",
 }

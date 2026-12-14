@@ -625,5 +625,7 @@ def get_jetveto_event(jets: JetArray, year: str):
 
     jet_veto = get_veto(j, nj, corr_str) > 0
 
-    event_sel = ~(ak.any((jets.pt > 15) & jet_veto, axis=1))
+    # JME recipe (Run 2 and Run 3): only jets with EM fraction <= 0.9 enter the veto
+    em_fraction = jets.chEmEF + jets.neEmEF
+    event_sel = ~(ak.any((jets.pt > 15) & (em_fraction <= 0.9) & jet_veto, axis=1))
     return event_sel

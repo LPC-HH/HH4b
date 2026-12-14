@@ -196,7 +196,7 @@ def test_get_nevents_nosignal_sums_yield_outside_window():
         }
     )
     cut = np.array([True, True, True, True])
-    # outside window but in [60, 220]: 65 (w=1) and 160 (w=4) → 5
+    # outside window but in [50, 200]: 65 (w=1) and 160 (w=4) → 5
     y = get_nevents_nosignal(df, cut, "mass", [100, 150])
     assert y == pytest.approx(5.0)
 
