@@ -212,7 +212,7 @@ class bbbbSkimmer(SkimmerABC):
         "h1_msd": 50,
         "h1_txbb": 0.65,
         "h2_txbb": 0.05,
-        # GloParT-v3 regressed mass. PostProcess cuts H1 and H2 at 50-200 GeV after applying
+        # GloParT-v3 generic regressed mass. PostProcess cuts H1 and H2 at 50-200 GeV after applying
         # JMS/JMR at load time (the skim mass is uncorrected); the skim window is wider so events
         # that JMS (x0.95-1.05) or the JMR smear (~3.7 GeV) move into 50-200 are kept.
         "h1_mass": (35, 225),
@@ -501,7 +501,7 @@ class bbbbSkimmer(SkimmerABC):
         )
 
         # JMSR
-        self.jmsr_vars = ["msoftdrop", "ParT3massX2p"]
+        self.jmsr_vars = ["msoftdrop", "ParT3massGeneric"]
         if self._nano_version == "v12v2_private":
             self.jmsr_vars += ["particleNet_mass_legacy", "ParTmassVis"]
         elif self._nano_version == "v12_private":
@@ -511,7 +511,6 @@ class bbbbSkimmer(SkimmerABC):
                 "particleNet_mass_legacy",
                 "ParTmassVis",
                 "ParTmassRes",
-                "ParT3massGeneric",
             ]
 
         self.jms_values = dict.fromkeys(["2022", "2022EE", "2023", "2023BPix", "2024", "2025"])
@@ -788,7 +787,12 @@ class bbbbSkimmer(SkimmerABC):
         jets = jets[jets_sel]
         print("ak4", f"{time.time() - start:.2f}")
 
-        fatjets = good_ak8jets(fatjets, **self.fatjet_selection, nano_version=self._nano_version)
+        fatjets = good_ak8jets(
+            fatjets,
+            **self.fatjet_selection,
+            nano_version=self._nano_version,
+            mreg_str="ParT3massGeneric",
+        )
 
         # match txbb string to branch name in fatjet collection
         txbb_order = txbbstr_to_branch[self.txbb]
@@ -1233,12 +1237,12 @@ class bbbbSkimmer(SkimmerABC):
                 cut_txbb1 = bbFatJetVars[txbb_v3][:, 1] > self.preselection["h2_txbb"]
                 add_selection("ak8bb_txbb1", cut_txbb1, *selection_args)
 
-                # H1 and H2 regressed mass (GloParT-v3 X2p, hh_vars.mreg_strings["glopart-v3"]) in
-                # the loose skim window; nominal or any JMS/JMR shift
+                # H1 and H2 GloParT-v3 generic regressed mass in the loose skim window; nominal or
+                # any JMS/JMR shift
                 mass_lo, mass_hi = self.preselection["h1_mass"]
                 cut_mass0 = pass_any_shift(
                     bbFatJetVars,
-                    "bbFatJetParT3massX2p",
+                    "bbFatJetParT3massGeneric",
                     0,
                     lambda m: (m >= mass_lo) & (m <= mass_hi),
                 )
@@ -1247,7 +1251,7 @@ class bbbbSkimmer(SkimmerABC):
                 mass_lo, mass_hi = self.preselection["h2_mass"]
                 cut_mass1 = pass_any_shift(
                     bbFatJetVars,
-                    "bbFatJetParT3massX2p",
+                    "bbFatJetParT3massGeneric",
                     1,
                     lambda m: (m >= mass_lo) & (m <= mass_hi),
                 )

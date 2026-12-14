@@ -726,6 +726,10 @@ def fom_cache_tag(args, year: str) -> str:
     if glopartv3_jmsr_on(args):
         vals = json.dumps(hh_vars.jmsr_values[mreg_strings[args.txbb]], sort_keys=True)
         tail = "__jmsr" + hashlib.sha1(vals.encode()).hexdigest()[:8] + tail
+    # glopart-v3 now uses the generic mass (X2p before 2026-12), whose JMS/JMR placeholders equal
+    # X2p's, so the "__jmsr" hash alone would not separate it from the old X2p caches
+    if args.txbb == "glopart-v3" and mreg_strings[args.txbb] != "bbFatJetParT3massX2p":
+        tail = "__m-" + mreg_strings[args.txbb].removeprefix("bbFatJet") + tail
     try:
         split = get_mc_split_config(year, split_shared_mc=getattr(args, "split_shared_mc", False))
         source_year = split.source_year
@@ -3389,6 +3393,17 @@ if __name__ == "__main__":
         raise ValueError(f"--zz4b-tag: {Path(args.data_dir) / args.zz4b_tag} not found")
     if args.scale_smear and glopartv3_jmsr_on(args):
         raise ValueError("--scale-smear re-derives the mass too: add --no-glopartv3-jmsr")
+    cfg_mass = getattr(
+        importlib.import_module(f".{args.bdt_config}", package="HH4b.boosted.bdt_trainings_run3"),
+        "MASS_STR",
+        None,
+    )
+    if cfg_mass is not None and cfg_mass != mreg_strings[args.txbb]:
+        raise ValueError(
+            f"--bdt-config {args.bdt_config} builds its features from {cfg_mass}, but the loaded "
+            f"mass is {mreg_strings[args.txbb]}: use a matching --bdt-config / --bdt-model "
+            "(glopart-v3: v13_glopartv3gen)"
+        )
     if glopartv3_jmsr_on(args):
         logger.info(
             f"glopart-v3 JMS/JMR on for the MC {mreg_strings[args.txbb]} "

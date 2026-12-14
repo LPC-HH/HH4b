@@ -71,10 +71,10 @@ def test_load_run3_samples_glopart_v3_rewrites_systematic_mass_columns(monkeypat
         load_systematics=True,
         txbb_version="glopart-v3",
         scale_and_smear=False,
-        mass_str="bbFatJetParT3massX2p",
+        mass_str="bbFatJetParT3massGeneric",
         bdt_version="unit-test-bdt",
     )
 
     all_columns = [col for call_columns in captured_columns for col in call_columns]
-    assert any("bbFatJetParT3massX2p_JMS_up" in col for col in all_columns)
+    assert any("bbFatJetParT3massGeneric_JMS_up" in col for col in all_columns)
     assert not any("bbFatJetParTmassVis_JMS_up" in col for col in all_columns)
