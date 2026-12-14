@@ -148,6 +148,13 @@ add_bool_arg(parser, "jesr", "Do JES/JER uncertainties", default=True)
 add_bool_arg(
     parser, "thu-hh", "Add THU_HH uncertainty; remove for HH inference framework", default=True
 )
+add_bool_arg(
+    parser,
+    "theory-acceptance",
+    "Signal theory-acceptance nuisances (ps_isr, ps_fsr, QCDScaleacc, PDFacc) as lnN per category; "
+    "templates made before the PDF fix of 2026-10-28 need --no-theory-acceptance (NaN PDF variations)",
+    default=True,
+)
 parser.add_argument(
     "--shape-empty-bin-floor",
     default=1e-10,
@@ -345,16 +352,40 @@ corr_year_shape_systs = {
         convert_shape_to_lnN=True,
     ),
     "trigger": Syst(name=f"{CMS_PARAMS_LABEL}_trigger", prior="shape", samples=all_mc),
-    # NOTE: the theory-ACCEPTANCE shape systematics (ps_fsr, ps_isr, QCDScaleacc, PDFacc) are intentionally
-    # NOT built from templates here. On the v15 signal skim their per-category variation templates are broken
-    # (PDFacc integrates to nan in the sparse Bin1/VBF/Bin3 cats; QCDScaleacc/ps_isr/ps_fsr give both-sided
-    # ~0.6x from a missing weight-normalization in the processor). As pure shape they inflate muHH via
-    # MC-stat-noise wiggles combine exploits (degeneracy); converting to lnN bakes the garbage in -> NaN fit.
-    # The published AN-23-151 card carries these four as shape with value 1.0000 (flat, no effect) and covers
-    # theory via the INCLUSIVE lnN params below (pdf_Higgs_ggHH/qqHH, QCDscale_qqHH) which we already apply in
-    # `nuisance_params`. Dropping the broken shape versions reproduces AN's effective treatment and removes the
-    # degeneracy. (Re-enable once the v15 theory-variation templates are fixed at the processor level.)
+    # Signal theory acceptance: parton-shower ISR/FSR, the QCD scale envelope and PDF (+ alpha_s), each
+    # variation normalized to its own generator-level total, so only the acceptance changes (the
+    # inclusive cross-section uncertainties are the lnN pdf_Higgs_*, QCDscale_qqHH and THU_HH above).
+    # Applied as lnN per category: as shapes, their MC-statistics fluctuations in the sparse Bin 1 and
+    # VBF categories give the fit spurious freedom. They were left out from 2026-08-31 to 2026-10-28:
+    # the templates of the 2025-12-02 skim (no sigma x L in its weights) came out 1/(sigma x L) of the
+    # nominal, and the PDF ones NaN in empty bins (--no-theory-acceptance keeps them out).
+    "FSRPartonShower": Syst(
+        name="ps_fsr", prior="shape", samples=sig_keys, samples_corr=True, convert_shape_to_lnN=True
+    ),
+    "ISRPartonShower": Syst(
+        name="ps_isr", prior="shape", samples=sig_keys, samples_corr=True, convert_shape_to_lnN=True
+    ),
+    "scale": Syst(
+        name=f"{CMS_PARAMS_LABEL}_QCDScaleacc",
+        prior="shape",
+        samples=sig_keys,
+        samples_corr=True,
+        separate_prod_modes=True,
+        convert_shape_to_lnN=True,
+    ),
+    "pdf": Syst(
+        name=f"{CMS_PARAMS_LABEL}_PDFacc",
+        prior="shape",
+        samples=sig_keys,
+        samples_corr=True,
+        separate_prod_modes=True,
+        convert_shape_to_lnN=True,
+    ),
 }
+
+if not args.theory_acceptance:
+    for skey in ["FSRPartonShower", "ISRPartonShower", "scale", "pdf"]:
+        del corr_year_shape_systs[skey]
 
 ttsf_ggfbdtshape_bins = ttbarsfs_decorr_ggfbdt_bins.get(
     args.bdt_model, ttbarsfs_decorr_ggfbdt_bins["25Feb5_v13_glopartv2_rawmass"]
@@ -820,6 +851,12 @@ def fill_regions(
                     # weight uncertainties saved as different "sample" in dict
                     values_up = region_templates[f"{sample_name}_{skey}_up", :].values()
                     values_down = region_templates[f"{sample_name}_{skey}_down", :].values()
+                    if not (np.isfinite(values_up).all() and np.isfinite(values_down).all()):
+                        raise ValueError(
+                            f"{sample_name} {skey} templates in {region} are not finite: templates "
+                            "made before the PDF fix of 2026-10-28 have NaN PDF variations in empty "
+                            "bins; remake them, or use --no-theory-acceptance"
+                        )
 
                 if not syst.samples_corr:
                     # separate syst if not correlated across samples

@@ -669,6 +669,16 @@ def glopartv3_jmsr_on(args) -> bool:
     return args.txbb == "glopart-v3" and getattr(args, "glopartv3_jmsr", False)
 
 
+def mreg_str(args) -> str:
+    """Regressed-mass branch of the fit mass and the BDT inputs (``--mass-branch``).
+
+    ``hh_vars.mreg_strings[args.txbb]`` unless --mass-branch overrides it (e.g. the GloParT-v3
+    generic mass bbFatJetParT3massGeneric in place of X2p). getattr: callers that build their own
+    args without the flag keep the default mass.
+    """
+    return getattr(args, "mass_branch", None) or mreg_strings[args.txbb]
+
+
 def fom_cache_tag(args, year: str) -> str:
     """Key of a year in the slim FOM cache (``fom_cache``).
 
@@ -721,11 +731,17 @@ def fom_cache_tag(args, year: str) -> str:
     Plus "__zz4b-<tag>" (before any "__jmsr...") for every year whose MC source year has a
     ZZto4B-1Jets directory in --zz4b-tag (``zz4b_suffix``): its zz frame holds ZZto4B in place of
     the inclusive ZZ -> bbbb events. The other years keep their keys.
+
+    Plus "__m-<mass>" (e.g. "__m-ParT3massGeneric", just before any "__jmsr...") when --mass-branch
+    replaces the tagger's default regressed mass (``mreg_str``): the cache stores the fit mass and
+    the BDT features built from it. Caches of the default mass keep their keys.
     """
     tail = FOM_CACHE_TRIG_SUFFIX + FOM_CACHE_TTSF_SUFFIX
     if glopartv3_jmsr_on(args):
-        vals = json.dumps(hh_vars.jmsr_values[mreg_strings[args.txbb]], sort_keys=True)
+        vals = json.dumps(hh_vars.jmsr_values[mreg_str(args)], sort_keys=True)
         tail = "__jmsr" + hashlib.sha1(vals.encode()).hexdigest()[:8] + tail
+    if mreg_str(args) != mreg_strings[args.txbb]:
+        tail = "__m-" + mreg_str(args).removeprefix("bbFatJet") + tail
     try:
         split = get_mc_split_config(year, split_shared_mc=getattr(args, "split_shared_mc", False))
         source_year = split.source_year
@@ -1071,7 +1087,7 @@ def load_process_run3_samples(
             load_systematics=args.templates and args.systematics,
             txbb_version=args.txbb,
             scale_and_smear=args.scale_smear,
-            mass_str=mreg_strings[args.txbb],
+            mass_str=mreg_str(args),
             bdt_version=args.bdt_model,
             ptqq_stitch=ptqq_stitch,
             # glopart-v3: JMS/JMR of the MC mass at load time (before the MC split, so a shared
@@ -1211,15 +1227,13 @@ def load_process_run3_samples(
             "H2DiscTXbb": discretize_var(
                 events_dict[txbb_strings[args.txbb]][1], bins=[0, 0.8, 0.9, 0.94, 0.97, 0.99, 1]
             ),
-            "H1PNetMass": events_dict[mreg_strings[args.txbb]][0],
-            "H2PNetMass": events_dict[mreg_strings[args.txbb]][1],
+            "H1PNetMass": events_dict[mreg_str(args)][0],
+            "H2PNetMass": events_dict[mreg_str(args)][1],
         }
         if args.templates and args.systematics and key in hh_vars.jmsr_keys:
             more_vars.update(
                 {
-                    f"H{jet + 1}PNetMass_{jshift}": events_dict[
-                        f"{mreg_strings[args.txbb]}_{jshift}"
-                    ][jet]
+                    f"H{jet + 1}PNetMass_{jshift}": events_dict[f"{mreg_str(args)}_{jshift}"][jet]
                     for jshift in hh_vars.jmsr_shifts
                     for jet in [0, 1]
                 }
@@ -2669,6 +2683,10 @@ def _run_fom_scans(args, events_combined: dict, mass_window, plot_dir: Path, bg_
     # O(N_events+N_grid) and skipping pinned bins).  It mutates args.txbb_wps/bdt_wps/
     # vbf_* in place exactly like the serial path, so the rest of postprocess is
     # unchanged.  VALIDATE with fom_fast.validate_against_serial before trusting.
+    if (args.fom_bin1_bdt_min != 0.9 or args.fom_vbf_bdt_min != 0.9) and not args.fom_fast:
+        raise NotImplementedError(
+            "--fom-bin1-bdt-min / --fom-vbf-bdt-min are implemented in --fom-fast only"
+        )
     if args.fom_fast:
         from HH4b.postprocessing import fom_fast  # noqa: PLC0415
 
@@ -2750,7 +2768,7 @@ def _run_fom_scans(args, events_combined: dict, mass_window, plot_dir: Path, bg_
             get_cuts(args, "bin2"),
             get_anti_cuts(args, "bin2"),
             np.arange(0.5, 0.9, 0.005),  # coarser than bin1/vbf: 80x80 vs 25600 pts
-            np.arange(0.5, 0.9, 0.005),
+            np.arange(0.5, args.fom_bin2_bdt_max, 0.005),
             mass_window,
             plot_dir,
             "fom_bin2",
@@ -2911,7 +2929,9 @@ def postprocess_run3(args):
     )
 
     # ── 5. FoM scans ─────────────────────────────────────────────────────────
-    _run_fom_scans(args, events_combined, mass_window, plot_dir, bg_keys)
+    # --fom-window: the scan's own m(H2) window (sidebands = [60, lo] and [hi, 220]); default = the tagger's FOM window
+    fom_window = np.array(args.fom_window) if args.fom_window is not None else mass_window
+    _run_fom_scans(args, events_combined, fom_window, plot_dir, bg_keys)
 
     # ── 6. Save outputs (args, cutflows) ─────────────────────────────────────
     templ_dir = Path("templates") / args.templates_tag
@@ -3028,6 +3048,16 @@ if __name__ == "__main__":
         help="version of TXbb tagger/mass regression to use",
     )
     parser.add_argument(
+        "--mass-branch",
+        type=str,
+        default=None,
+        choices=sorted({*mreg_strings.values(), "bbFatJetParT3massGeneric"}),
+        help="regressed-mass branch of the fit mass (H1/H2PNetMass) and of the JMS/JMR, in place "
+        "of the --txbb default (hh_vars.mreg_strings; glopart-v3: bbFatJetParT3massX2p). Pair "
+        "bbFatJetParT3massGeneric with --bdt-config v13_glopartv3gen. Adds '__m-<mass>' to the "
+        "FOM-cache key.",
+    )
+    parser.add_argument(
         "--txbb-wps",
         type=float,
         nargs=2,
@@ -3121,6 +3151,13 @@ if __name__ == "__main__":
         help="Minimum data-driven background per bin a FOM WP must have to be eligible "
         "(default 0.5 = AN convention). Raise (e.g. 2.0) to keep the scan out of the "
         "ultra-tight <b> regime at high luminosity.",
+    )
+    parser.add_argument(
+        "--fom-bin2-bdt-max",
+        type=float,
+        default=0.9,
+        help="Upper end (exclusive) of the Bin 2 BDT scan grid, step 0.005 from 0.5 (default 0.9). "
+        "Raise it when the Bin 2 optimum sits at the edge of the range.",
     )
     run_utils.add_bool_arg(
         parser,
@@ -3300,6 +3337,30 @@ if __name__ == "__main__":
         help="Match the FOM b-estimate's anti (C/D) region TXbb to the datacard QCD CR band "
         "[fail_txbb_floor, txbb_wps[1]) instead of the default TXbb<0.3 low corner (BDT still low).",
     )
+    parser.add_argument(
+        "--fom-window",
+        nargs=2,
+        type=float,
+        default=None,
+        metavar=("LO", "HI"),
+        help="m(H2) window of the FOM scan only (s and b counted in [LO, HI], b estimated from the sidebands "
+        "[60, LO] and [HI, 220]); default = the tagger's FOM window (glopart-v3: 110 155). 110 140 = the "
+        "fit's blinded window, so the scan uses the same sideband data as the fit.",
+    )
+    parser.add_argument(
+        "--fom-bin1-bdt-min",
+        type=float,
+        default=0.9,
+        help="--fom-fast only: lower edge of the Bin 1 BDT grid (default 0.9 = original). A BDT whose "
+        "signal scores sit lower (0.9 = about 30%% signal efficiency for the data-driven QCD BDTs) "
+        "needs a lower edge to reach a tight-TXbb, looser-BDT working point.",
+    )
+    parser.add_argument(
+        "--fom-vbf-bdt-min",
+        type=float,
+        default=0.9,
+        help="--fom-fast only: lower edge of the VBF BDT grid (default 0.9 = original).",
+    )
     run_utils.add_bool_arg(
         parser,
         "fom-fast",
@@ -3388,9 +3449,19 @@ if __name__ == "__main__":
         raise ValueError(f"--zz4b-tag: {Path(args.data_dir) / args.zz4b_tag} not found")
     if args.scale_smear and glopartv3_jmsr_on(args):
         raise ValueError("--scale-smear re-derives the mass too: add --no-glopartv3-jmsr")
+    cfg_mass = getattr(
+        importlib.import_module(f".{args.bdt_config}", package="HH4b.boosted.bdt_trainings_run3"),
+        "MASS_STR",
+        None,
+    )
+    if cfg_mass is not None and cfg_mass != mreg_str(args):
+        raise ValueError(
+            f"--bdt-config {args.bdt_config} builds its features from {cfg_mass}, but the loaded "
+            f"mass is {mreg_str(args)}: pass the matching --mass-branch / --bdt-config"
+        )
     if glopartv3_jmsr_on(args):
         logger.info(
-            f"glopart-v3 JMS/JMR on for the MC {mreg_strings[args.txbb]} "
+            f"glopart-v3 JMS/JMR on for the MC {mreg_str(args)} "
             "(--no-glopartv3-jmsr to turn off)"
         )
 
