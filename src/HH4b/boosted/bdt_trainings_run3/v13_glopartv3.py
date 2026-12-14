@@ -21,6 +21,10 @@ the two aligned, or retrain if switching to the un-masked version.
 """
 
 
+# GloParT-v3 mass of the H1/H2 four-vectors and H1Mass (v13_glopartv3gen: the generic mass).
+# PostProcess checks it against the loaded mass (--mass-branch).
+MASS_STR = "bbFatJetParT3massX2p"
+
 # Training feature order = the column order of the DataFrame built by bdt_dataframe below. Used to
 # select the inputs when re-scoring cached features for models that do not record their feature
 # names (e.g. TrainBDT models without metrics.json).
@@ -48,10 +52,13 @@ FEATURES = [
 ]
 
 
-def bdt_dataframe(events, key_map=lambda x: x):
+def bdt_dataframe(events, key_map=lambda x: x, mass_str=MASS_STR):
     """
     Make dataframe with BDT inputs
     NOTE: this function should be saved along with the model for inference usage
+
+    ``mass_str``: the GloParT-v3 mass of the H1/H2 four-vectors and of H1Mass (X2p by default;
+    v13_glopartv3gen passes the generic mass bbFatJetParT3massGeneric).
     """
 
     h1 = vector.array(
@@ -59,7 +66,7 @@ def bdt_dataframe(events, key_map=lambda x: x):
             "pt": events[key_map("bbFatJetPt")].to_numpy()[:, 0],
             "phi": events[key_map("bbFatJetPhi")].to_numpy()[:, 0],
             "eta": events[key_map("bbFatJetEta")].to_numpy()[:, 0],
-            "M": events[key_map("bbFatJetParT3massX2p")].to_numpy()[:, 0],
+            "M": events[key_map(mass_str)].to_numpy()[:, 0],
         }
     )
     h2 = vector.array(
@@ -67,7 +74,7 @@ def bdt_dataframe(events, key_map=lambda x: x):
             "pt": events[key_map("bbFatJetPt")].to_numpy()[:, 1],
             "phi": events[key_map("bbFatJetPhi")].to_numpy()[:, 1],
             "eta": events[key_map("bbFatJetEta")].to_numpy()[:, 1],
-            "M": events[key_map("bbFatJetParT3massX2p")].to_numpy()[:, 1],
+            "M": events[key_map(mass_str)].to_numpy()[:, 1],
         }
     )
     hh = h1 + h2
@@ -149,9 +156,7 @@ def bdt_dataframe(events, key_map=lambda x: x):
                 events[key_map("bbFatJetTau3OverTau2")].to_numpy()[:, 1], h2_pad
             ),
             # fatjet mass
-            key_map("H1Mass"): mask(
-                events[key_map("bbFatJetParT3massX2p")].to_numpy()[:, 0], h1_pad
-            ),
+            key_map("H1Mass"): mask(events[key_map(mass_str)].to_numpy()[:, 0], h1_pad),
             # fatjet kinematics
             key_map("H1Pt"): mask(h1.pt, h1_pad),
             key_map("H2Pt"): mask(h2.pt, h2_pad),

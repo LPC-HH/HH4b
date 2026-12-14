@@ -1066,6 +1066,50 @@ def _get_qcdvar_hists(
     return h
 
 
+# PDF members of the signal samples: NNPDF3.1 NNLO, alpha_s(MZ) = 0.118, converted to 100 symmetric
+# Hessian eigenvectors (mc_hessian): member 0 is the central PDF and members 1-100 the eigenvectors.
+# The ggF samples (LHAPDF 325300-325402, NNPDF31_nnlo_as_0118_mc_hessian_pdfas) add alpha_s(MZ) =
+# 0.116 and 0.120 as members 101 and 102; the VBF samples (LHAPDF 325500-325600, the 4-flavour set)
+# have no alpha_s members.
+N_PDF_EIGENVECTORS = 100
+
+
+def _scale_envelope(nom_vals: np.ndarray, var_vals: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """QCD scale up/down templates: per bin, the envelope of the six muR/muF variations and the
+    nominal, as in HHLooper's prepare_card_SR_final.py (whose envelope starts at the nominal), so
+    the up template is never below the nominal and the down template never above it."""
+    return np.maximum(nom_vals, var_vals.max(axis=0)), np.minimum(nom_vals, var_vals.min(axis=0))
+
+
+def _pdf_updown(nom_vals: np.ndarray, member_vals: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """PDF (+ alpha_s) up/down templates per bin, as LHAPDF's ``PDFSet::uncertainty`` for a
+    ``symmhessian(+as)`` set: the PDF uncertainty is the quadrature sum of the eigenvector members'
+    differences to the central member, and the alpha_s pair adds its envelope around the central
+    member (max - central up, central - min down) in quadrature. The relative uncertainties (to the
+    central member; 0 where it is not positive, so empty bins give no NaN), capped at 100%, are
+    applied to the nominal template."""
+    n_members = len(member_vals)
+    if n_members not in (N_PDF_EIGENVECTORS + 1, N_PDF_EIGENVECTORS + 3):
+        raise ValueError(
+            f"{n_members} PDF members; expected {N_PDF_EIGENVECTORS + 1} (central + eigenvectors) "
+            f"or {N_PDF_EIGENVECTORS + 3} (+ the two alpha_s members)"
+        )
+
+    central = member_vals[0]
+    err2_pdf = np.sum((member_vals[1 : N_PDF_EIGENVECTORS + 1] - central) ** 2, axis=0)
+    err2_up, err2_down = err2_pdf, err2_pdf
+    if n_members == N_PDF_EIGENVECTORS + 3:
+        alphas = member_vals[N_PDF_EIGENVECTORS + 1 :]
+        err2_up = err2_pdf + (np.maximum(central, alphas.max(axis=0)) - central) ** 2
+        err2_down = err2_pdf + (central - np.minimum(central, alphas.min(axis=0))) ** 2
+
+    positive = central > 0
+    rel_up = np.divide(np.sqrt(err2_up), central, out=np.zeros_like(central), where=positive)
+    rel_down = np.divide(np.sqrt(err2_down), central, out=np.zeros_like(central), where=positive)
+    # cap at 100% uncertainty
+    return nom_vals * (1 + np.clip(rel_up, 0, 1)), nom_vals * (1 - np.clip(rel_down, 0, 1))
+
+
 def get_templates(
     events_dict: dict[str, pd.DataFrame],
     year: str,
@@ -1203,19 +1247,12 @@ def get_templates(
                         else:
                             # get histograms for all QCD scale and PDF variations
                             whists = _get_qcdvar_hists(events, shape_vars, fill_data, wshift)
+                            nom_vals = h[sample, ...].values()
 
                             if wshift == "scale":
-                                # renormalization / factorization scale uncertainty is the max/min envelope of the variations
-                                shape_up = np.max(whists.values(), axis=0)
-                                shape_down = np.min(whists.values(), axis=0)
+                                shape_up, shape_down = _scale_envelope(nom_vals, whists.values())
                             else:
-                                # pdf uncertainty is the norm of each variation (corresponding to 103 eigenvectors) - nominal
-                                nom_vals = h[sample, :].values()
-                                abs_unc = np.linalg.norm((whists.values() - nom_vals), axis=0)
-                                # cap at 100% uncertainty
-                                rel_unc = np.clip(abs_unc / nom_vals, 0, 1)
-                                shape_up = nom_vals * (1 + rel_unc)
-                                shape_down = nom_vals * (1 - rel_unc)
+                                shape_up, shape_down = _pdf_updown(nom_vals, whists.values())
 
                             h.values()[
                                 utils.get_key_index(h, f"{sample}_{wshift}_up"), :

@@ -6,7 +6,8 @@
 #
 # 1) Combines cards and makes a workspace (--workspace / -w)
 # 2) Background-only fit (--bfit / -b)
-# 3) Expected asymptotic limits (--limits / -l)
+# 3) Expected asymptotic limits (--limits / -l): Asimov from the background-only fit snapshot with the global
+#    observables at their post-fit values (-t -1 --toysFrequentist --bypassFrequentistFit)
 # 4) Expected significance (--significance / -s)
 # 5) Fit diagnostics (--dfit / -d)
 # 6) GoF on data (--gofdata / -g)
@@ -234,11 +235,13 @@ fi
 
 
 if [ $limits = 1 ]; then
-    echo "Expected limits"
+    # Asimov and global observables both from the background-only fit snapshot; the limit on this Asimov
+    # ("Observed Limit") is the median expected limit
+    echo "Expected limits (post-fit global observables)"
     combine -M AsymptoticLimits -m 125 -n "" -d ${wsm_snapshot}.root --snapshotName MultiDimFit -v 9 \
     --saveWorkspace --saveToys --bypassFrequentistFit \
     ${unblindedparams},r=0 -s "$seed" \
-    --floatParameters ${freezeparamsblinded},r --toysFrequentist --run blind 2>&1 | tee $outsdir/AsymptoticLimits.txt
+    --floatParameters ${freezeparamsblinded},r --toysFrequentist -t -1 2>&1 | tee $outsdir/AsymptoticLimits.txt
 fi
 
 
