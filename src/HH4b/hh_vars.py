@@ -731,6 +731,5 @@ mreg_strings = {
     "pnet-legacy": "bbFatJetPNetMassLegacy",
     "pnet-v12": "bbFatJetPNetMass",
     "glopart-v2": "bbFatJetParTmassVis",
-    # ParT v3 ntuples: the generic ParT3 regressed mass (X2p before 2026-12)
     "glopart-v3": "bbFatJetParT3massGeneric",
 }
