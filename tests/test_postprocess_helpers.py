@@ -151,7 +151,8 @@ def test_setup_shape_var_bin_count():
     _, blind = _get_mass_windows(args)
     sv = _setup_shape_var(args, blind)
     assert isinstance(sv, ShapeVar)
-    assert sv.bins[0] == int((220 - 60) / 10)  # 16
+    # fit range 60-200 GeV in 10 GeV bins
+    assert sv.bins == [int((200 - 60) / 10), 60, 200]  # 14 bins
 
 
 def test_setup_shape_var_blind_window_propagated():
