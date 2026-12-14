@@ -66,7 +66,7 @@ def plot_fits(args):
         fit_shape_var = ShapeVar(
             "H2Msd",
             r"$m_\mathrm{SD}(H_{2})$ (GeV)",
-            [16, 60, 220],
+            [14, 60, 200],
             reg=False,
             blind_window=[110, 140],
         )
@@ -74,7 +74,7 @@ def plot_fits(args):
         fit_shape_var = ShapeVar(
             "H2PNetMass",
             r"$m_\mathrm{reg}(H_{2})$ (GeV)",
-            [16, 60, 220],
+            [14, 60, 200],
             reg=True,
             blind_window=[110, 140],
         )
@@ -197,7 +197,7 @@ def plot_fits(args):
                     "bg_err_mcstat": bg_err_mcstat[shape],
                     "year": year,
                     "ylim": ylims[region],
-                    "xlim": 220,
+                    "xlim": 200,
                     "xlim_low": 60,
                     "ratio_ylims": pass_ratio_ylims if pass_region else fail_ratio_ylims,
                     # "title": f"Approach-2, {region_label}",

@@ -599,7 +599,7 @@ def get_txbb_presel(txbb: str) -> float:
     if txbb == "pnet-legacy":
         return 0.8
     if txbb in ["glopart-v2", "pnet-v12", "glopart-v3"]:
-        return 0.3
+        return 0.65  # HH4b sync: H1 TXbb > 0.65
     raise ValueError(f"no TXbb preselection defined for {txbb}")
 
 
@@ -1487,14 +1487,15 @@ def load_process_run3_samples(
             bdt_score = check_get_jec_var("bdt_score", jshift)
 
             mask_presel = (
-                (bdt_events[h1msd] >= 40)  # FIXME: replace by jet matched to trigger object
+                (bdt_events[h1msd] >= 50)  # FIXME: replace by jet matched to trigger object
                 & (bdt_events[h1pt] >= args.pt_first)
                 & (bdt_events[h2pt] >= args.pt_second)
                 & (bdt_events["H1TXbb"] >= txbb_presel)
-                & (bdt_events[h2mass] >= 60)
-                & (bdt_events[h2mass] <= 220)
-                & (bdt_events[h1mass] >= 60)
-                & (bdt_events[h1mass] <= 220)
+                & (bdt_events["H2TXbb"] > 0.05)
+                & (bdt_events[h2mass] >= 50)
+                & (bdt_events[h2mass] <= 200)
+                & (bdt_events[h1mass] >= 50)
+                & (bdt_events[h1mass] <= 200)
             )
             bdt_events = bdt_events[mask_presel]
 
@@ -1759,8 +1760,8 @@ def get_nevents_signal(events, cut, mass, mass_window):
 
 
 def get_nevents_nosignal(events, cut, mass, mass_window):
-    cut_mass = ((events[mass] >= 60) & (events[mass] <= mass_window[0])) | (
-        (events[mass] >= mass_window[1]) & (events[mass] <= 220)
+    cut_mass = ((events[mass] >= 50) & (events[mass] <= mass_window[0])) | (
+        (events[mass] >= mass_window[1]) & (events[mass] <= 200)
     )
 
     # get yield NOT in Higgs mass window
@@ -2391,11 +2392,11 @@ def _get_mass_windows(args) -> tuple[dict, dict]:
 
 def _setup_shape_var(args, blind_window_by_mass: dict) -> ShapeVar:
     """Build the ShapeVar used for template fitting."""
-    n_mass_bins = int((220 - 60) / args.mass_bins)
+    n_mass_bins = int((200 - 60) / args.mass_bins)
     return ShapeVar(
         args.mass,
         label_by_mass[args.mass],
-        [n_mass_bins, 60, 220],
+        [n_mass_bins, 60, 200],
         reg=True,
         blind_window=blind_window_by_mass[args.mass],
     )

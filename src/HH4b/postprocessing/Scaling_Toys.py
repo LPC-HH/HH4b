@@ -37,8 +37,8 @@ def get_nevents_signal(events, cut, mass, mass_window):
 
 # @nb.njit
 def get_nevents_nosignal(events, cut, mass, mass_window):
-    cut_mass = ((events[mass] >= 60) & (events[mass] <= mass_window[0])) | (
-        (events[mass] >= mass_window[1]) & (events[mass] <= 220)
+    cut_mass = ((events[mass] >= 50) & (events[mass] <= mass_window[0])) | (
+        (events[mass] >= mass_window[1]) & (events[mass] <= 200)
     )
 
     # get yield NOT in Higgs mass window
@@ -182,7 +182,7 @@ args = Namespace(
 fom_window_by_mass = {"H2PNetMass": [110, 155]}
 blind_window_by_mass = {"H2PNetMass": [110, 140]}
 mass_window = np.array(fom_window_by_mass[args.mass])
-n_mass_bins = int((220 - 60) / args.mass_bins)
+n_mass_bins = int((200 - 60) / args.mass_bins)
 
 
 # modify samples run3
@@ -208,7 +208,7 @@ plot_dir.mkdir(exist_ok=True, parents=True)
 
 
 def make_histograms(mass_array, xbb_array, bdt_array):
-    mass_axis = hist.axis.Regular(16, 60, 220, name="mass")
+    mass_axis = hist.axis.Regular(14, 60, 200, name="mass")
     bdt_bins = 100
     bdt_axis = hist.axis.Regular(bdt_bins, 0, 1, name="bdt")
     xbb_bins = 100
@@ -257,7 +257,7 @@ def plot_corner(h_mass, h_xbb, h_bdt, h_mass_xbb, h_mass_bdt, h_xbb_bdt):
     hep.histplot(h_mass, ax=ax[0, 0])
     hep.histplot(h_xbb, ax=ax[1, 1])
     hep.histplot(h_bdt, ax=ax[2, 2])
-    ax[0, 0].set_xlim(60, 220)
+    ax[0, 0].set_xlim(60, 200)
     ax[1, 1].set_xlim(0, 1)
     ax[1, 1].set_ylim(5e-1, 5e6)
     ax[2, 2].set_xlim(0, 1)
@@ -484,19 +484,19 @@ def run_toys(
             bdt_toy = get_toy_from_hist(h_bdt, n_samples, rng)
         elif method == "3dkde":
             sampled_transformed_data = kde_3d_mass_xbb_bdt.resample(n_samples, seed=rng).T
-            mass_toy = minuit_inverse_transform(sampled_transformed_data[:, 0], xmin=60, xmax=220)
+            mass_toy = minuit_inverse_transform(sampled_transformed_data[:, 0], xmin=60, xmax=200)
             xbb_toy = sigmoid(sampled_transformed_data[:, 1])
             bdt_toy = sigmoid(sampled_transformed_data[:, 2])
         elif method == "2dkde":
             mass_toy = minuit_inverse_transform(
-                kde_1d_mass.resample(n_samples, seed=rng)[0], xmin=60, xmax=220
+                kde_1d_mass.resample(n_samples, seed=rng)[0], xmin=60, xmax=200
             )
             sampled_transformed_data = kde_2d_xbb_bdt.resample(n_samples, seed=rng).T
             xbb_toy = sigmoid(sampled_transformed_data[:, 0])
             bdt_toy = sigmoid(sampled_transformed_data[:, 1])
         elif method == "1dkde":
             mass_toy = minuit_inverse_transform(
-                kde_1d_mass.resample(n_samples, seed=rng)[0], xmin=60, xmax=220
+                kde_1d_mass.resample(n_samples, seed=rng)[0], xmin=60, xmax=200
             )
             xbb_toy = sigmoid(kde_1d_xbb.resample(n_samples, seed=rng)[0])
             bdt_toy = sigmoid(kde_1d_bdt.resample(n_samples, seed=rng)[0])
@@ -648,7 +648,7 @@ if __name__ == "__main__":
     data_array = events_combined["data"][["H2PNetMass", "H2TXbb", "bdt_score"]].to_numpy()
     transformed_data_array = np.column_stack(
         (
-            minuit_transform(data_array[:, 0], xmin=60, xmax=220),
+            minuit_transform(data_array[:, 0], xmin=60, xmax=200),
             logit(data_array[:, 1]),
             logit(data_array[:, 2]),
         )

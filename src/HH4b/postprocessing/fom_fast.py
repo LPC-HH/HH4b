@@ -110,7 +110,7 @@ _FOM_VEC = {"classic": _fom_classic_vec, "asimov": _fom_asimov_vec}
 def _window_masks(mass_vals: np.ndarray, mass_window) -> tuple[np.ndarray, np.ndarray]:
     lo, hi = float(mass_window[0]), float(mass_window[1])
     in_win = (mass_vals >= lo) & (mass_vals <= hi)
-    sideband = ((mass_vals >= 60) & (mass_vals <= lo)) | ((mass_vals >= hi) & (mass_vals <= 220))
+    sideband = ((mass_vals >= 50) & (mass_vals <= lo)) | ((mass_vals >= hi) & (mass_vals <= 200))
     return in_win, sideband
 
 

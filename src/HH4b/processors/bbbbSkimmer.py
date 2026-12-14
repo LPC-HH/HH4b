@@ -137,22 +137,19 @@ def lhevpt_sum(idx: np.ndarray, w: np.ndarray) -> np.ndarray:
     return np.bincount(idx, weights=w, minlength=len(LHEVPT_EDGES) + 1).astype(np.float64)
 
 
-def ecal_bad_crystal_veto(events) -> np.ndarray:
-    """Data events hit by the bad EB crystal of runs 362433-367144 (JME recipe, data only):
-    PuppiMET pT > 100 GeV and a jet with pT > 50 GeV, -0.5 < eta < -0.1, -2.1 < phi < -1.8, a
-    neutral or charged EM fraction > 0.9 and |dphi(jet, PuppiMET)| > 2.9."""
-    jets, met = events.Jet, events.PuppiMET
-    bad_jet = (
-        (jets.pt > 50)
-        & (jets.eta > -0.5)
-        & (jets.eta < -0.1)
-        & (jets.phi > -2.1)
-        & (jets.phi < -1.8)
-        & ((jets.neEmEF > 0.9) | (jets.chEmEF > 0.9))
-        & (np.abs(jets.delta_phi(met)) > 2.9)
-    )
-    in_runs = (events.run >= 362433) & (events.run <= 367144)
-    return ak.to_numpy(in_runs & (met.pt > 100) & ak.any(bad_jet, axis=1))
+def pass_any_shift(bb_vars: dict, base: str, jet_idx: int, cut) -> np.ndarray:
+    """``cut`` applied to jet ``jet_idx`` of ``base`` and of each of its ``_up``/``_down`` shifted
+    copies (e.g. JMS/JMR); an event passes if any of them passes, so a skim cut does not bias the
+    systematic variations."""
+    keys = [base] + [
+        key
+        for key in bb_vars
+        if key.startswith(base + "_") and key.split("_")[-1] in ("up", "down")
+    ]
+    passed = np.zeros(len(bb_vars[base]), dtype=bool)
+    for key in keys:
+        passed = passed | cut(bb_vars[key][:, jet_idx])
+    return passed
 
 
 class bbbbSkimmer(SkimmerABC):
@@ -209,12 +206,17 @@ class bbbbSkimmer(SkimmerABC):
         },
     }
 
+    # signal-region preselection
+    # H1 = leading AK8 jet in TXbb ordering, H2 = second
     preselection = {  # noqa: RUF012
-        # roughly, 85% signal efficiency, 2% QCD efficiency (pT: 250-400, mSD:0-250, mRegLegacy:40-250)
-        "pnet-legacy": 0.8,
-        "pnet-v12": 0.3,
-        "glopart-v2": 0.3,
-        "glopart-v3": 0.3,
+        "h1_msd": 50,
+        "h1_txbb": 0.65,
+        "h2_txbb": 0.05,
+        # GloParT-v3 regressed mass. PostProcess cuts H1 and H2 at 50-200 GeV after applying
+        # JMS/JMR at load time (the skim mass is uncorrected); the skim window is wider so events
+        # that JMS (x0.95-1.05) or the JMR smear (~3.7 GeV) move into 50-200 are kept.
+        "h1_mass": (35, 225),
+        "h2_mass": (35, 225),
     }
 
     fatjet_selection = {  # noqa: RUF012
@@ -264,24 +266,29 @@ class bbbbSkimmer(SkimmerABC):
         save_systematics=True,
         region="signal",
         nano_version="v12",
-        txbb="glopart-v2",
+        txbb="glopart-v3",
     ):
         super().__init__()
 
         self.XSECS = xsecs if xsecs is not None else {}  # in pb
         if "v15" in nano_version and txbb == "glopart-v2":
             # glopart-v2 IS available in v15 nanoAOD (FatJet_globalParT2_* branches present) and its
-            # tagger/mass columns are now saved via the v15 extra_vars block below. We still use
-            # glopart-v3 as the *primary* preselection tagger (the loose TXbb>0.3 presel is common to
-            # both, so this keeps the v15 event selection identical); postprocessing selects the
-            # tagger itself and can read the saved glopart-v2 columns. Remove this line to preselect
+            # tagger/mass columns are now saved via the v15 extra_vars block below. We use
+            # glopart-v3 as the *primary* preselection tagger. Remove this line to preselect
             # on glopart-v2 instead.
             logger.warning(
                 "v15 nanoAOD: using glopart-v3 for the (loose, common) preselection; "
                 "glopart-v2 columns are still saved for downstream v2 selection"
             )
             txbb = "glopart-v3"
+
         self.txbb = txbb
+        if txbb != "glopart-v3":
+            logger.warning(
+                f"bbFatJets are ordered by {txbb}, but the signal-region TXbb preselection "
+                f"(H1 TXbb >= {self.preselection['h1_txbb']}, "
+                f"H2 TXbb > {self.preselection['h2_txbb']}) cuts on GloParT-v3 scores"
+            )
 
         # HLT selection
         HLTs = {
@@ -297,14 +304,17 @@ class bbbbSkimmer(SkimmerABC):
                     "PFHT1050",
                 ],
                 "2022": [
+                    "AK8PFJet380_SoftDropMass30",
                     "AK8PFJet250_SoftDropMass40_PFAK8ParticleNetBB0p35",
                     "AK8PFJet425_SoftDropMass40",
                 ],
                 "2022EE": [
+                    "AK8PFJet380_SoftDropMass30",
                     "AK8PFJet250_SoftDropMass40_PFAK8ParticleNetBB0p35",
                     "AK8PFJet425_SoftDropMass40",
                 ],
                 "2023": [
+                    "AK8PFJet380_SoftDropMass30",
                     "AK8PFJet250_SoftDropMass40_PFAK8ParticleNetBB0p35",
                     "AK8PFJet230_SoftDropMass40_PNetBB0p06",
                     "AK8PFJet230_SoftDropMass40",
@@ -314,6 +324,7 @@ class bbbbSkimmer(SkimmerABC):
                     "AK8PFJet420_MassSD30",
                 ],
                 "2023BPix": [
+                    "AK8PFJet380_SoftDropMass30",
                     "AK8PFJet250_SoftDropMass40_PFAK8ParticleNetBB0p35",
                     "AK8PFJet230_SoftDropMass40_PNetBB0p06",
                     "AK8PFJet230_SoftDropMass40",
@@ -323,6 +334,7 @@ class bbbbSkimmer(SkimmerABC):
                     "AK8PFJet420_MassSD30",
                 ],
                 "2024": [
+                    "AK8PFJet380_SoftDropMass30",
                     "AK8PFJet500",
                     "AK8PFJet400_SoftDropMass30",
                     # Not available in 2024: AK8PFJet420_MassSD30, AK8PFJet425_SoftDropMass40
@@ -330,6 +342,7 @@ class bbbbSkimmer(SkimmerABC):
                     "AK8PFJet230_SoftDropMass40_PNetBB0p06",
                 ],
                 "2025": [
+                    "AK8PFJet380_SoftDropMass30",
                     "AK8PFJet500",
                     "AK8PFJet400_SoftDropMass30",
                     # Not available in 2025: AK8PFJet420_MassSD30, AK8PFJet425_SoftDropMass40
@@ -337,7 +350,6 @@ class bbbbSkimmer(SkimmerABC):
                     "AK8PFJet230_SoftDropMass40_PNetBB0p06",
                 ],
             },
-            # TODO: add semiboosted HLT
             "semiboosted": {
                 "2018": [
                     "PFJet500",
@@ -445,10 +457,11 @@ class bbbbSkimmer(SkimmerABC):
             "eeBadScFilter",
             "hfNoisyHitsFilter",
         ]
-        # Flag_ecalBadCalibFilter is recommended for 2024. In 2022-2023 NanoAOD it is still the
-        # Run 2 filter of 35 EE crystals and misses the bad EB crystal of those years, which the
-        # twiki covers with a jet-based recipe (ecal_bad_crystal_veto).
-        self.year_met_filters = {"2024": ["ecalBadCalibFilter"]}
+        # HH4b sync: use the stored Flag_ecalBadCalibFilter in all Run 3 eras.
+        self.year_met_filters = {
+            year: ["ecalBadCalibFilter"]
+            for year in ["2022", "2022EE", "2023", "2023BPix", "2024", "2025"]
+        }
 
         """
         signal region:
@@ -488,7 +501,7 @@ class bbbbSkimmer(SkimmerABC):
         )
 
         # JMSR
-        self.jmsr_vars = ["msoftdrop", "particleNet_mass"]
+        self.jmsr_vars = ["msoftdrop", "ParT3massX2p"]
         if self._nano_version == "v12v2_private":
             self.jmsr_vars += ["particleNet_mass_legacy", "ParTmassVis"]
         elif self._nano_version == "v12_private":
@@ -499,7 +512,6 @@ class bbbbSkimmer(SkimmerABC):
                 "ParTmassVis",
                 "ParTmassRes",
                 "ParT3massGeneric",
-                "ParT3massX2p",
             ]
 
         self.jms_values = dict.fromkeys(["2022", "2022EE", "2023", "2023BPix", "2024", "2025"])
@@ -513,6 +525,7 @@ class bbbbSkimmer(SkimmerABC):
             for jmsr_var in self.jmsr_vars:
                 self.jmr_values[jmsr_year][jmsr_var] = [1, 1, 1]
                 self.jms_values[jmsr_year][jmsr_var] = [1, 1, 1]
+
             # update values for ParTmassVis
             self.jmr_values[jmsr_year]["ParTmassVis"] = [
                 jmr_val["nom"],
@@ -973,6 +986,7 @@ class bbbbSkimmer(SkimmerABC):
         # (utils.MC_SHARING_DATA_FILTERS)
         if isData and "ecalBadCalibFilter" in events.Flag.fields:
             eventVars["Flag_ecalBadCalibFilter"] = events.Flag.ecalBadCalibFilter.to_numpy()
+
         if isData:
             pileupVars = {key: np.ones(len(events)) * PAD_VAL for key in self.skim_vars["Pileup"]}
         else:
@@ -1165,8 +1179,6 @@ class bbbbSkimmer(SkimmerABC):
                 cut_metfilters = cut_metfilters & events.Flag[mf]
             else:
                 logger.warning(f"Missing MET filter {mf}!")
-        if isData:
-            cut_metfilters = cut_metfilters & ~ecal_bad_crystal_veto(events)
         add_selection("met_filters", cut_metfilters, *selection_args)
 
         # jet veto maps
@@ -1191,9 +1203,11 @@ class bbbbSkimmer(SkimmerABC):
             cut_pt = np.sum(ak8FatJetVars["ak8FatJetPt"] >= 250, axis=1) >= 1
             add_selection("ak8_pt", cut_pt, *selection_args)
 
-            # >=1 AK8 jets with mSD >= 40 GeV
-            cut_mass = np.sum(ak8FatJetVars["ak8FatJetMsd"] >= 40, axis=1) >= 1
-            add_selection("ak8_mass", cut_mass, *selection_args)
+            # H1 mSD >= 50 GeV (nominal or any JMS/JMR shift)
+            cut_msd = pass_any_shift(
+                bbFatJetVars, "bbFatJetMsd", 0, lambda m: m >= self.preselection["h1_msd"]
+            )
+            add_selection("ak8bb_msd0", cut_msd, *selection_args)
 
             # Veto leptons
             add_selection(
@@ -1203,30 +1217,41 @@ class bbbbSkimmer(SkimmerABC):
             )
 
             if self._region == "signal":
-                # >=1 bb AK8 jets (ordered by TXbb) with TXbb > 0.8
-                txbb0_cut = (
-                    bbFatJetVars[f"bbFatJet{txbb_str}"] >= self.preselection[self.txbb]
-                ) | (bbFatJetVars["bbFatJetPNetTXbbLegacy"] >= self.preselection[self.txbb])
-                if "bbFatJetParTTXbb" in bbFatJetVars:
-                    txbb0_cut = txbb0_cut | (
-                        bbFatJetVars["bbFatJetParTTXbb"] >= self.preselection[self.txbb]
-                    )
-                if "bbFatJetParT3TXbb" in bbFatJetVars:
-                    txbb0_cut = txbb0_cut | (
-                        bbFatJetVars["bbFatJetParT3TXbb"] >= self.preselection[self.txbb]
+                # TXbb preselection on GloParT-v3 only (H1 = leading jet, H2 = second jet in the
+                # TXbb ordering, which is GloParT-v3 for v15 nanoAOD)
+                txbb_v3 = "bbFatJet" + txbbstr_to_skimmer["glopart-v3"]
+                if txbb_v3 not in bbFatJetVars:
+                    raise KeyError(
+                        f"{txbb_v3} is not available: the TXbb preselection requires GloParT-v3"
                     )
 
-                cut_txbb = (
-                    np.sum(
-                        txbb0_cut,
-                        axis=1,
-                    )
-                    >= 1
-                )
+                # H1 TXbb >= 0.65
+                cut_txbb = bbFatJetVars[txbb_v3][:, 0] >= self.preselection["h1_txbb"]
                 add_selection("ak8bb_txbb0", cut_txbb, *selection_args)
 
-            # VBF veto cut (not now)
-            # add_selection("vbf_veto", ~(cut_vbf), *selection_args)
+                # H2 TXbb > 0.05
+                cut_txbb1 = bbFatJetVars[txbb_v3][:, 1] > self.preselection["h2_txbb"]
+                add_selection("ak8bb_txbb1", cut_txbb1, *selection_args)
+
+                # H1 and H2 regressed mass (GloParT-v3 X2p, hh_vars.mreg_strings["glopart-v3"]) in
+                # the loose skim window; nominal or any JMS/JMR shift
+                mass_lo, mass_hi = self.preselection["h1_mass"]
+                cut_mass0 = pass_any_shift(
+                    bbFatJetVars,
+                    "bbFatJetParT3massX2p",
+                    0,
+                    lambda m: (m >= mass_lo) & (m <= mass_hi),
+                )
+                add_selection("ak8bb_mass0", cut_mass0, *selection_args)
+
+                mass_lo, mass_hi = self.preselection["h2_mass"]
+                cut_mass1 = pass_any_shift(
+                    bbFatJetVars,
+                    "bbFatJetParT3massX2p",
+                    1,
+                    lambda m: (m >= mass_lo) & (m <= mass_hi),
+                )
+                add_selection("ak8bb_mass1", cut_mass1, *selection_args)
 
         elif self._region == "semiboosted":
             # >= two AK8 jet, selection is same with boosted
