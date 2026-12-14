@@ -796,8 +796,6 @@ class bbbbSkimmer(SkimmerABC):
 
         # match txbb string to branch name in fatjet collection
         txbb_order = txbbstr_to_branch[self.txbb]
-        # match txbb string to branch name in skimmerVars
-        txbb_str = txbbstr_to_skimmer[self.txbb]
 
         # fatjets ordered by txbb
         fatjets_xbb = fatjets[ak.argsort(fatjets[txbb_order], ascending=False)]

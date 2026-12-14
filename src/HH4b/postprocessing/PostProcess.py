@@ -732,16 +732,21 @@ def fom_cache_tag(args, year: str) -> str:
     ZZto4B-1Jets directory in --zz4b-tag (``zz4b_suffix``): its zz frame holds ZZto4B in place of
     the inclusive ZZ -> bbbb events. The other years keep their keys.
 
-    Plus "__m-<mass>" (e.g. "__m-ParT3massGeneric", just before any "__jmsr...") when --mass-branch
-    replaces the tagger's default regressed mass (``mreg_str``): the cache stores the fit mass and
-    the BDT features built from it. Caches of the default mass keep their keys.
+    Plus "__m-<mass>" (e.g. "__m-ParT3massGeneric", just before any "__jmsr...") when the fit mass
+    (``mreg_str``) is not the tagger's original default: the cache stores the fit mass and the BDT
+    features built from it. For glopart-v3 that original default is X2p (the default is the generic
+    mass since 2026-12, and both have the same JMS/JMR placeholders, so the "__jmsr" hash alone
+    would not keep them apart); X2p caches keep their keys.
     """
     tail = FOM_CACHE_TRIG_SUFFIX + FOM_CACHE_TTSF_SUFFIX
     if glopartv3_jmsr_on(args):
         vals = json.dumps(hh_vars.jmsr_values[mreg_str(args)], sort_keys=True)
         tail = "__jmsr" + hashlib.sha1(vals.encode()).hexdigest()[:8] + tail
 
-    if mreg_str(args) != mreg_strings[args.txbb]:
+    original_default = (
+        "bbFatJetParT3massX2p" if args.txbb == "glopart-v3" else mreg_strings[args.txbb]
+    )
+    if mreg_str(args) != original_default:
         tail = "__m-" + mreg_str(args).removeprefix("bbFatJet") + tail
 
     try:
@@ -2932,7 +2937,7 @@ def postprocess_run3(args):
     )
 
     # ── 5. FoM scans ─────────────────────────────────────────────────────────
-    # --fom-window: the scan's own m(H2) window (sidebands = [60, lo] and [hi, 220]); default = the tagger's FOM window
+    # --fom-window: the scan's own m(H2) window (sidebands = [50, lo] and [hi, 200]); default = the tagger's FOM window
     fom_window = np.array(args.fom_window) if args.fom_window is not None else mass_window
     _run_fom_scans(args, events_combined, fom_window, plot_dir, bg_keys)
 
@@ -3056,7 +3061,7 @@ if __name__ == "__main__":
         default=None,
         choices=sorted({*mreg_strings.values(), "bbFatJetParT3massGeneric"}),
         help="regressed-mass branch of the fit mass (H1/H2PNetMass) and of the JMS/JMR, in place "
-        "of the --txbb default (hh_vars.mreg_strings; glopart-v3: bbFatJetParT3massX2p). Pair "
+        "of the --txbb default (hh_vars.mreg_strings; glopart-v3: bbFatJetParT3massGeneric). Pair "
         "bbFatJetParT3massGeneric with --bdt-config v13_glopartv3gen. Adds '__m-<mass>' to the "
         "FOM-cache key.",
     )
@@ -3347,7 +3352,7 @@ if __name__ == "__main__":
         default=None,
         metavar=("LO", "HI"),
         help="m(H2) window of the FOM scan only (s and b counted in [LO, HI], b estimated from the sidebands "
-        "[60, LO] and [HI, 220]); default = the tagger's FOM window (glopart-v3: 110 155). 110 140 = the "
+        "[50, LO] and [HI, 200]); default = the tagger's FOM window (glopart-v3: 110 155). 110 140 = the "
         "fit's blinded window, so the scan uses the same sideband data as the fit.",
     )
     parser.add_argument(
